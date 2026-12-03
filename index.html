@@ -244,7 +244,7 @@ function render(m, raw, source){
 function whisper(m,h,v){
   if(!st.voice) return;
   const key = h.title + v.label; const now = Date.now();
-  if(key===st.lastSpoken && now-st.lastSpokenAt < 25000) return;
+  if(key===st.lastSpoken && now-st.lastSpokenAt < 60000) return;
   st.lastSpoken = key; st.lastSpokenAt = now;
   beep(v.label==='Reissue' ? 'reissue' : 'hit');
 }
@@ -360,7 +360,7 @@ async function loop(){
       try{ const txt = await ocrCanvas(frameCanvas(v, v.videoWidth, v.videoHeight)); const m = match(txt);
         const ms = Math.round(performance.now()-t0);
         setState(`Live · ${ms} ms · ${m.T.length} Wörter gelesen`);
-        if(m.score>=40) render(m, txt, 'Live'); else $('guide').className='guide';
+        if(m.score>=40){ st.miss=0; render(m, txt, 'Live'); } else { $('guide').className='guide'; st.miss=(st.miss||0)+1; if(st.miss>=2){ st.lastSpoken=''; } }
       }catch(e){ console.error(e); }
       st.busy=false;
     }
