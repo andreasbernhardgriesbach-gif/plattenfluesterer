@@ -64,6 +64,9 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
 .test input{flex:1;min-width:0;font:15px var(--f-body);padding:12px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink)}
 .note{font-size:13px;color:var(--mute);margin:0}
 .toast{font-size:13px;color:var(--check)}
+.prev{font-size:13px;margin:0;padding:8px 10px;border-radius:8px;background:var(--check-bg);color:var(--ink)}
+.prev.first{background:var(--line);color:var(--mute)}
+.row .x{font:600 12px var(--f-mono);color:var(--mute)}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 
@@ -104,6 +107,7 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
       <li><span class="k">Name</span><span>Fred Brown – Stufe A · Rockin' House</span></li>
       <li><span class="k">Titel</span><span>House Whop · Rockin' House</span></li>
     </ul>
+    <p class="prev" id="resPrev" hidden></p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="star" id="btnSave" type="button">Merken</button>
       <button class="star" id="btnSay" type="button">Signal testen</button>
@@ -133,7 +137,7 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
     <p class="note">Gemerktes bleibt nur in diesem Browser. Kopier die Liste und gib sie Claude für den Discogs-Abgleich.</p>
   </details>
 
-  <p class="note">Punkte: ab 70 Treffer (grün, zweimal drei kurze Bips) · 40–69 prüfen (orange) · Reissue-Label erkannt (violett, zwei tiefe Bips). Wissensbasis vom <span id="kbDate">3.12.2026</span>.</p>
+  <p class="note">Punkte: ab 70 Treffer (grün, zweimal drei kurze Bips – bei jedem Treffer, auch wenn die Platte schon erkannt wurde; frühere Erkennungen stehen dann im Hinweis) · 40–69 prüfen (orange) · Reissue-Label erkannt (violett, zwei tiefe Bips). Wissensbasis vom <span id="kbDate">3.12.2026</span>.</p>
 </main>
 
 <script src="ocr/tesseract.min.js"></script>
@@ -141,12 +145,14 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
 (() => {
 const $ = id => document.getElementById(id);
 const base = new URL('.', document.baseURI).href;
-const st = { kb:null, idx:[], worker:null, ocrReady:false, live:false, busy:false, stream:null, voice:true, lastSpoken:'', lastSpokenAt:0, current:null, hist:[], saved:[] };
+const st = { kb:null, idx:[], worker:null, ocrReady:false, live:false, busy:false, stream:null, voice:true, lastSpoken:'', lastSpokenAt:0, current:null, hist:[], saved:[], inFrame:'', miss:0, prevNote:null, seen:{} };
 
 /* ---------- storage ---------- */
 const load = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch(e){ return []; } };
 const save = (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
 st.hist = load('pf_hist'); st.saved = load('pf_saved');
+try { st.seen = JSON.parse(localStorage.getItem('pf_seen') || '{}') || {}; } catch(e){ st.seen = {}; }
+if(!Object.keys(st.seen).length && st.hist.length){ st.hist.slice().reverse().forEach(c => { (st.seen[c.title] = st.seen[c.title] || []).push(c.at); }); save('pf_seen', st.seen); }
 
 /* ---------- text helpers ---------- */
 const norm = s => (' ' + String(s).toUpperCase()
@@ -237,15 +243,39 @@ function render(m, raw, source){
   for(const [k,t] of lines){ const li=document.createElement('li'); const a=document.createElement('span'); a.className='k'; a.textContent=k; const b=document.createElement('span'); b.textContent=t; li.append(a,b); ul.append(li); }
   $('resOcr').textContent = raw ? raw.trim().slice(0,400) : '';
   $('guide').className = 'guide ' + v.cls;
-  st.current = {title:h.title, sub:h.sub, score:m.score, verdict:v.label, at:Date.now()};
-  if(m.score>=40){ addHist(st.current); }
-  if(v.cls==='hit' || v.cls==='reissue') whisper(m, h, v);
+  const now = Date.now();
+  st.current = {title:h.title, sub:h.sub, score:m.score, verdict:v.label, at:now};
+  /* a new appearance = every photo, text test or Claude answer; in live mode when a different record enters the frame or the same one comes back after leaving it */
+  const fresh = source!=='Live' || h.title!==st.inFrame || now - (st.lastLiveHit||0) > 2000;
+  if(source==='Live'){ st.inFrame = h.title; st.miss = 0; st.lastLiveHit = now; }
+  if(m.score>=40 && fresh){
+    const prev = (st.seen[h.title] || []).slice();
+    st.prevNote = prevText(prev, h.title);
+    st.current.n = prev.length + 1;
+    st.seen[h.title] = prev.concat(now); save('pf_seen', st.seen);
+    addHist(st.current);
+  }
+  showPrev(m.score>=40 ? st.prevNote : null);
+  if(fresh && (v.cls==='hit' || v.cls==='reissue')) whisper(v);
 }
-function whisper(m,h,v){
+function fmtWhen(t){
+  const d = new Date(t), today = new Date();
+  const hm = d.toLocaleTimeString('de-CH',{hour:'2-digit',minute:'2-digit'});
+  if(d.toDateString()===today.toDateString()) return 'heute ' + hm;
+  const y = new Date(today); y.setDate(today.getDate()-1);
+  if(d.toDateString()===y.toDateString()) return 'gestern ' + hm;
+  return d.toLocaleDateString('de-CH') + ' ' + hm;
+}
+function prevText(prev, title){
+  const saved = st.saved.some(x=>x.title===title);
+  if(!prev.length) return {first:true, text:'Zum ersten Mal erkannt.' + (saved?' Ist gemerkt.':'')};
+  const last = fmtWhen(prev[prev.length-1]);
+  const first = prev.length>1 ? ` · erstmals ${fmtWhen(prev[0])}` : '';
+  return {first:false, text:`Schon ${prev.length}× erkannt – zuletzt ${last}${first}.` + (saved?' Ist gemerkt.':'')};
+}
+function showPrev(p){ const el=$('resPrev'); if(!p){ el.hidden=true; return; } el.hidden=false; el.className='prev' + (p.first?' first':''); el.textContent=p.text; }
+function whisper(v){
   if(!st.voice) return;
-  const key = h.title + v.label; const now = Date.now();
-  if(key===st.lastSpoken && now-st.lastSpokenAt < 60000) return;
-  st.lastSpoken = key; st.lastSpokenAt = now;
   beep(v.label==='Reissue' ? 'reissue' : 'hit');
 }
 /* radar-warner style: hit = two bursts of three short high beeps; reissue = one burst of two low beeps */
@@ -277,7 +307,6 @@ function speak(text){
 
 /* ---------- history and saved ---------- */
 function addHist(c){
-  if(st.hist[0] && st.hist[0].title===c.title && Date.now()-st.hist[0].at<60000) return;
   st.hist.unshift(c); st.hist = st.hist.slice(0,40); save('pf_hist', st.hist); renderLists();
 }
 function rowEl(c, withStar){
@@ -285,6 +314,7 @@ function rowEl(c, withStar){
   const t=document.createElement('div'); t.className='t'; t.textContent=c.title; t.title=c.sub||'';
   const p=document.createElement('span'); const v = c.verdict==='Treffer'?'p-hit':c.verdict==='Reissue'?'p-reissue':'p-check'; p.className='pill '+v; p.textContent=c.verdict;
   const n=document.createElement('span'); n.className='n'; n.textContent=c.score;
+  if(c.n>1){ const x=document.createElement('span'); x.className='x'; x.textContent=' · '+c.n+'×'; t.append(x); }
   r.append(t,p,n); return r;
 }
 function renderLists(){
@@ -347,7 +377,7 @@ async function startLive(){
   if(!(await ensureOCR())) return;
   loop();
 }
-function stopLive(){
+function stopLive(){ st.inFrame=""; st.miss=0;
   st.live=false; if(st.stream) st.stream.getTracks().forEach(t=>t.stop()); st.stream=null;
   $('video').hidden=true; $('camEmpty').hidden=false; $('btnLive').textContent='Live starten'; $('btnLive').setAttribute('aria-pressed','false');
   try{ st.wake && st.wake.release(); }catch(e){} setState('Gestoppt');
@@ -360,7 +390,7 @@ async function loop(){
       try{ const txt = await ocrCanvas(frameCanvas(v, v.videoWidth, v.videoHeight)); const m = match(txt);
         const ms = Math.round(performance.now()-t0);
         setState(`Live · ${ms} ms · ${m.T.length} Wörter gelesen`);
-        if(m.score>=40){ st.miss=0; render(m, txt, 'Live'); } else { $('guide').className='guide'; st.miss=(st.miss||0)+1; if(st.miss>=2){ st.lastSpoken=''; } }
+        if(m.score>=40) render(m, txt, 'Live'); else { $('guide').className='guide'; st.miss++; st.inFrame=''; }
       }catch(e){ console.error(e); }
       st.busy=false;
     }
@@ -421,5 +451,4 @@ Wenn du die Platte nicht sicher erkennst, setze sure tief und rate nicht.`;
 renderLists(); loadKB();
 })();
 </script>
-
 </body></html>
