@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#17171a"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style></head><body>
+<title>Plattenflüsterer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: app column for one hand in a record shop — header band, camera, verdict card, history */
+:root{
+  --bg:#f3f2ee; --panel:#ffffff; --ink:#17171a; --mute:#5f5e66; --line:#dcdad3;
+  --hit:#0c8a4a; --hit-bg:#d9f2e3; --check:#c2620a; --check-bg:#fbe7d2;
+  --reissue:#6b3fc4; --reissue-bg:#ebe3fb; --band:#17171a; --band-ink:#f3f2ee;
+  --f-display:"Archivo","Arial Narrow",system-ui,sans-serif; --f-body:"Archivo",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111113; --panel:#1b1b1f; --ink:#efeee9; --mute:#a3a2aa; --line:#2e2e34;
+  --hit:#4fd68c; --hit-bg:#123522; --check:#f0a24f; --check-bg:#3a2510;
+  --reissue:#b49aff; --reissue-bg:#271c46; --band:#000000; --band-ink:#efeee9; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111113; --panel:#1b1b1f; --ink:#efeee9; --mute:#a3a2aa; --line:#2e2e34;
+  --hit:#4fd68c; --hit-bg:#123522; --check:#f0a24f; --check-bg:#3a2510;
+  --reissue:#b49aff; --reissue-bg:#271c46; --band:#000000; --band-ink:#efeee9; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 32px;display:grid;gap:14px}
+.band{background:var(--band);color:var(--band-ink);margin-top:calc(-1 * env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:14px}
+.band .inner{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--f-display);font-stretch:75%;font-weight:800;font-size:28px;letter-spacing:.01em;margin:0;line-height:1;text-transform:uppercase}
+.kpis{display:flex;gap:14px;font-family:var(--f-mono);font-size:12px;opacity:.85}
+.kpis b{font-size:16px;display:block;font-weight:600}
+.cam{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:3/4;max-height:58vh;width:100%;max-width:100%;margin:0 auto}
+.cam video,.cam img{width:100%;height:100%;object-fit:cover;display:block}
+.guide{position:absolute;inset:12% 8%;border:2px dashed rgba(255,255,255,.55);border-radius:8px;pointer-events:none;transition:border-color .2s}
+.guide.hit{border:3px solid var(--hit)} .guide.check{border:3px solid var(--check)} .guide.reissue{border:3px solid var(--reissue)}
+.camstate{position:absolute;left:10px;right:10px;bottom:10px;color:#fff;font-family:var(--f-mono);font-size:12px;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:8px}
+.camempty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#ddd;padding:24px;font-size:14px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button,.btn{font:600 15px/1 var(--f-body);padding:14px 12px;border-radius:10px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:center;gap:6px}
+button.primary{background:var(--ink);color:var(--bg)}
+button:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid var(--check);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px}
+.verdict{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.verdict h2{font-family:var(--f-display);font-stretch:85%;font-size:21px;margin:0;line-height:1.15;text-wrap:balance}
+.verdict .sub{color:var(--mute);font-size:13px;margin-top:4px}
+.score{font-family:var(--f-display);font-stretch:75%;font-weight:800;font-size:46px;line-height:.9;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;font:600 12px/1 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;padding:5px 8px;border-radius:6px}
+.p-hit{background:var(--hit-bg);color:var(--hit)} .p-check{background:var(--check-bg);color:var(--check)} .p-reissue{background:var(--reissue-bg);color:var(--reissue)} .p-none{background:var(--line);color:var(--mute)}
+.why{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:14px}
+.why li{display:grid;grid-template-columns:64px 1fr;gap:8px}
+.why .k{font:600 11px/1.6 var(--f-mono);text-transform:uppercase;color:var(--mute);letter-spacing:.05em}
+.ocr{font-family:var(--f-mono);font-size:12px;color:var(--mute);white-space:pre-wrap;word-break:break-word;max-height:7em;overflow:auto;border-top:1px solid var(--line);padding-top:8px;margin:0}
+.ex{font:600 11px/1 var(--f-mono);color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+h3{font-family:var(--f-display);font-stretch:85%;font-size:17px;margin:4px 0 0;text-transform:uppercase;letter-spacing:.03em}
+.list{display:grid;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .n{font:600 14px var(--f-mono);font-variant-numeric:tabular-nums}
+.star{min-height:36px;padding:6px 10px;font-size:13px;border-width:1px}
+details summary{cursor:pointer;font-weight:600;padding:6px 0}
+.test{display:flex;gap:8px}
+.test input{flex:1;min-width:0;font:15px var(--f-body);padding:12px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink)}
+.note{font-size:13px;color:var(--mute);margin:0}
+.toast{font-size:13px;color:var(--check)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+<header class="band"><div class="inner">
+  <h1>Plattenflüsterer</h1>
+  <div class="kpis"><span><b id="kLabels">72</b>Labels</span><span><b id="kNames">131</b>Namen</span><span><b id="kTitles">134</b>Titel</span></div>
+</div></header>
+
+<main class="wrap">
+  <section class="cam" id="cam" aria-label="Kamera">
+    <video id="video" playsinline muted hidden></video>
+    <img id="photo" alt="Aufgenommenes Cover" hidden>
+    <div class="camempty" id="camEmpty">Halte ein Cover oder Label in den Rahmen.<br>Tippe auf «Live starten» oder «Foto».</div>
+    <div class="guide" id="guide"></div>
+    <div class="camstate" id="camState">Bereit · Texterkennung lädt beim Start</div>
+  </section>
+
+  <div class="controls">
+    <button class="primary" id="btnLive" type="button">Live starten</button>
+    <label class="btn" for="fileIn">Foto<input id="fileIn" type="file" accept="image/*" capture="environment"></label>
+    <button id="btnClaude" type="button" title="Bild an Claude schicken: erkennt auch Cover ohne Text">Claude fragen</button>
+    <button id="btnVoice" type="button" aria-pressed="true">Flüstern an</button>
+  </div>
+  <p class="toast" id="toast" role="status"></p>
+
+  <section class="card" id="result" aria-live="polite">
+    <div class="ex" id="resEx">Beispiel</div>
+    <div class="verdict">
+      <div style="min-width:0">
+        <span class="pill p-hit" id="resPill">Treffer</span>
+        <h2 id="resTitle">Fred Brown – House Whop</h2>
+        <div class="sub" id="resSub">Rockin' House · erkannt über Label und Titel</div>
+      </div>
+      <div class="score" id="resScore">95</div>
+    </div>
+    <ul class="why" id="resWhy">
+      <li><span class="k">Label</span><span>Rockin' House – Stufe A · Rodney Bakerr, 1987–96, unter 30 Platten</span></li>
+      <li><span class="k">Name</span><span>Fred Brown – Stufe A · Rockin' House</span></li>
+      <li><span class="k">Titel</span><span>House Whop · Rockin' House</span></li>
+    </ul>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="star" id="btnSave" type="button">Merken</button>
+      <button class="star" id="btnSay" type="button">Nochmals flüstern</button>
+    </div>
+    <pre class="ocr" id="resOcr">ROCKIN' HOUSE RECORDS · FRED BROWN · HOUSE WHOP</pre>
+  </section>
+
+  <section>
+    <h3>Text testen</h3>
+    <p class="note">Tippe, was auf einem Label steht. So prüfst du den Abgleich auch ohne Kamera.</p>
+    <form class="test" id="testForm">
+      <input id="testIn" type="text" placeholder="Westbrook Bam Bam Give It To Me" autocomplete="off">
+      <button type="submit" style="min-height:44px">Prüfen</button>
+    </form>
+  </section>
+
+  <section>
+    <h3>Zuletzt gesehen</h3>
+    <div class="list" id="hist"></div>
+    <p class="note" id="histEmpty">Noch nichts gescannt. Jede erkannte Platte erscheint hier mit Punktzahl.</p>
+  </section>
+
+  <details id="saveBox">
+    <summary>Gemerkt (<span id="saveCount">0</span>)</summary>
+    <div class="list" id="saved"></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="star" id="btnCopy" type="button">Liste kopieren</button></div>
+    <p class="note">Gemerktes bleibt nur in diesem Browser. Kopier die Liste und gib sie Claude für den Discogs-Abgleich.</p>
+  </details>
+
+  <p class="note">Punkte: ab 70 Treffer (grün, wird geflüstert) · 40–69 prüfen (orange) · Reissue-Label erkannt (violett). Wissensbasis vom <span id="kbDate">3.12.2026</span>.</p>
+</main>
+
+<script src="ocr/tesseract.min.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const base = new URL('.', document.baseURI).href;
+const st = { kb:null, idx:[], worker:null, ocrReady:false, live:false, busy:false, stream:null, voice:true, lastSpoken:'', lastSpokenAt:0, current:null, hist:[], saved:[] };
+
+/* ---------- storage ---------- */
+const load = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch(e){ return []; } };
+const save = (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
+st.hist = load('pf_hist'); st.saved = load('pf_saved');
+
+/* ---------- text helpers ---------- */
+const norm = s => (' ' + String(s).toUpperCase()
+  .replace(/&/g,' AND ').replace(/[’'`´]/g,'').replace(/Ä/g,'A').replace(/Ö/g,'O').replace(/Ü/g,'U')
+  .normalize('NFD').replace(/[̀-ͯ]/g,'')
+  .replace(/[^A-Z0-9]+/g,' ') + ' ').replace(/\s+/g,' ');
+const toks = s => norm(s).trim().split(' ').filter(Boolean);
+const STOP = new Set(['THE','A','AN','OF','AND','TO','IN','ON','MY','YOUR','I','YOU','IT','IS','ME','FOR','WITH','RECORDS','RECORD','INC','MIX','VERSION','SIDE','DISCO','LOVE','DANCE','HOUSE','MUSIC','PARTY','FEEL','GOOD','FIRE','GET','UP','DOWN','BODY','TIME']);
+function lev(a,b){ if(Math.abs(a.length-b.length)>2) return 9; const m=a.length,n=b.length; let p=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){ const c=[i]; for(let j=1;j<=n;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[n]; }
+function tokEq(k,t){ if(k===t) return true; if(k.length>=5 && lev(k,t)<=1) return true; if(k.length>=9 && lev(k,t)<=2) return true; return false; }
+/* does key (token list) appear in text tokens, in order, within a small window? */
+function findKey(keyT, textT){
+  if(!keyT.length) return false;
+  for(let s=0;s<textT.length;s++){
+    if(!tokEq(keyT[0], textT[s])) continue;
+    let pos=s, ok=true;
+    for(let i=1;i<keyT.length;i++){ let f=-1; for(let j=pos+1;j<=Math.min(textT.length-1,pos+3);j++){ if(tokEq(keyT[i],textT[j])){f=j;break;} } if(f<0){ok=false;break;} pos=f; }
+    if(ok) return true;
+  }
+  return false;
+}
+/* single common words are too risky alone */
+const weakKey = t => t.length===1 && (t[0].length<5 || STOP.has(t[0]));
+
+/* ---------- knowledge base ---------- */
+async function loadKB(){
+  try {
+    const r = await fetch(base + 'kb.json'); st.kb = await r.json();
+  } catch(e){ toast('Wissensbasis konnte nicht geladen werden. Seite neu öffnen.'); return; }
+  const kb = st.kb; const W = {A:1,B:.6,C:.2};
+  kb.labels.forEach(([n,tier,area,note]) => st.idx.push({type:'label',name:n,tier,area,note,t:toks(n).filter(x=>x!=='RECORDS')}));
+  kb.names.forEach(([n,tier,ctx]) => st.idx.push({type:'name',name:n,tier,note:ctx,t:toks(n)}));
+  kb.titles.forEach(([a,ti,src]) => st.idx.push({type:'title',artist:a,name:ti,note:src,tier:'A',t:toks(ti),at:toks(a)}));
+  st.reissue = kb.reissueLabels.map(n => ({name:n,t:toks(n)}));
+  $('kLabels').textContent = kb.labels.length; $('kNames').textContent = kb.names.length; $('kTitles').textContent = kb.titles.length;
+  const d = new Date(kb.version); if(!isNaN(d)) $('kbDate').textContent = d.toLocaleDateString('de-CH');
+}
+
+function match(text){
+  const T = toks(text); const hits = [];
+  if(T.length < 1) return {score:0,hits,reissue:null,T};
+  for(const e of st.idx){
+    if(e.type==='title'){
+      const tOk = e.t.length>=2 ? findKey(e.t,T) : (e.t.length===1 && !weakKey(e.t) && findKey(e.t,T));
+      const aOk = !weakKey(e.at) && findKey(e.at,T);
+      if(tOk && aOk) hits.push({...e, pts:92, how:'Künstler und Titel'});
+      else if(tOk && e.t.length>=3) hits.push({...e, pts:62, how:'Titel'});
+    } else {
+      if(weakKey(e.t)) { if(e.t.length===1 && !STOP.has(e.t[0]) && T.includes(e.t[0]) && e.t[0].length>=4) hits.push({...e, pts:(e.tier==='A'?30:15), how:'Einzelwort, unsicher'}); continue; }
+      if(findKey(e.t,T)){
+        const base = e.type==='label' ? {A:62,B:38,C:10}[e.tier] : {A:58,B:34,C:10}[e.tier];
+        hits.push({...e, pts:base, how: e.type==='label'?'Label':'Name'});
+      }
+    }
+  }
+  const reissue = st.reissue.find(r => !weakKey(r.t) && findKey(r.t,T)) || (/\b(REISSUE|REPRESS|REMASTERED|LICENSED FROM)\b/.test(norm(text)) ? {name:'Reissue-Hinweis'} : null);
+  hits.sort((a,b)=>b.pts-a.pts);
+  const seen = new Set(); const uniq = hits.filter(h => { const k=h.type+h.name; if(seen.has(k)) return false; seen.add(k); return true; });
+  let score = uniq.length ? uniq[0].pts + uniq.slice(1,4).reduce((s,h)=>s+Math.round(h.pts/6),0) : 0;
+  score = Math.min(99, score);
+  return {score, hits:uniq.slice(0,5), reissue, T};
+}
+
+/* ---------- verdict ---------- */
+function verdictOf(m){
+  if(m.reissue && m.score>=40) return {cls:'reissue', label:'Reissue', pill:'p-reissue'};
+  if(m.score>=70) return {cls:'hit', label:'Treffer', pill:'p-hit'};
+  if(m.score>=40) return {cls:'check', label:'Prüfen', pill:'p-check'};
+  return {cls:'', label:'Nichts', pill:'p-none'};
+}
+function headline(m){
+  const t = m.hits.find(h=>h.type==='title'); const n = m.hits.find(h=>h.type==='name'); const l = m.hits.find(h=>h.type==='label');
+  if(t) return {title: t.artist + ' – ' + t.name, sub: [l&&l.name, t.note].filter(Boolean).join(' · ')};
+  if(n) return {title: n.name, sub: [l&&l.name, n.note].filter(Boolean).join(' · ')};
+  if(l) return {title: l.name, sub: l.area + (l.note?' · '+l.note:'')};
+  return {title:'Kein Treffer', sub:'Nichts aus deiner Wissensbasis erkannt'};
+}
+function render(m, raw, source){
+  const v = verdictOf(m); const h = headline(m);
+  $('resEx').textContent = source; $('resPill').className = 'pill ' + v.pill; $('resPill').textContent = v.label;
+  $('resTitle').textContent = h.title; $('resSub').textContent = h.sub; $('resScore').textContent = m.score;
+  const ul = $('resWhy'); ul.textContent = '';
+  const lines = m.hits.map(x => x.type==='claude' ? ['Claude', `${x.name} · ${x.note}`] : [x.type==='label'?'Label':x.type==='name'?'Name':'Titel',
+    x.type==='title' ? `${x.artist} – ${x.name} · ${x.note} (${x.how})` : `${x.name} – Stufe ${x.tier}${x.note?' · '+x.note:''}${x.how.includes('unsicher')?' (unsicher)':''}`]);
+  if(m.reissue) lines.unshift(['Reissue', m.reissue.name + ' – das Original wäre gesucht']);
+  if(!lines.length) lines.push(['Info','Kein Label, Name oder Titel aus der Liste gefunden.']);
+  for(const [k,t] of lines){ const li=document.createElement('li'); const a=document.createElement('span'); a.className='k'; a.textContent=k; const b=document.createElement('span'); b.textContent=t; li.append(a,b); ul.append(li); }
+  $('resOcr').textContent = raw ? raw.trim().slice(0,400) : '';
+  $('guide').className = 'guide ' + v.cls;
+  st.current = {title:h.title, sub:h.sub, score:m.score, verdict:v.label, at:Date.now()};
+  if(m.score>=40){ addHist(st.current); }
+  if(v.cls==='hit' || v.cls==='reissue') whisper(m, h, v);
+}
+function whisper(m,h,v){
+  if(!st.voice) return;
+  const key = h.title + v.label; const now = Date.now();
+  if(key===st.lastSpoken && now-st.lastSpokenAt < 25000) return;
+  st.lastSpoken = key; st.lastSpokenAt = now;
+  const why = m.hits[0] ? (m.hits[0].note || '') : '';
+  const text = v.label==='Reissue' ? `Reissue. ${h.title}. Original suchen.` : `Treffer, ${m.score}. ${h.title}. ${why}`;
+  speak(text);
+}
+function speak(text){
+  try{ if('speechSynthesis' in window){ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang='de-CH'; u.rate=1.05; u.volume=.8; speechSynthesis.speak(u); return; } }catch(e){}
+  if(st.tts) st.tts.speak(text).catch(()=>{});
+  if(navigator.vibrate) try{ navigator.vibrate([60,40,60]); }catch(e){}
+}
+
+/* ---------- history and saved ---------- */
+function addHist(c){
+  if(st.hist[0] && st.hist[0].title===c.title && Date.now()-st.hist[0].at<60000) return;
+  st.hist.unshift(c); st.hist = st.hist.slice(0,40); save('pf_hist', st.hist); renderLists();
+}
+function rowEl(c, withStar){
+  const r=document.createElement('div'); r.className='row';
+  const t=document.createElement('div'); t.className='t'; t.textContent=c.title; t.title=c.sub||'';
+  const p=document.createElement('span'); const v = c.verdict==='Treffer'?'p-hit':c.verdict==='Reissue'?'p-reissue':'p-check'; p.className='pill '+v; p.textContent=c.verdict;
+  const n=document.createElement('span'); n.className='n'; n.textContent=c.score;
+  r.append(t,p,n); return r;
+}
+function renderLists(){
+  const h=$('hist'); h.textContent=''; st.hist.forEach(c=>h.append(rowEl(c))); $('histEmpty').hidden = st.hist.length>0;
+  const s=$('saved'); s.textContent=''; st.saved.forEach(c=>s.append(rowEl(c))); $('saveCount').textContent=st.saved.length;
+}
+$('btnSave').onclick = () => { if(!st.current){ toast('Noch keine Platte erkannt.'); return; }
+  if(st.saved.some(x=>x.title===st.current.title)){ toast('Ist schon gemerkt.'); return; }
+  st.saved.unshift(st.current); save('pf_saved',st.saved); renderLists(); toast('Gemerkt: '+st.current.title); };
+$('btnSay').onclick = () => { if(st.current) speak(`${st.current.verdict}, ${st.current.score}. ${st.current.title}`); };
+$('btnCopy').onclick = async () => {
+  const txt = st.saved.map(c=>`${c.title} | ${c.sub} | ${c.score} | ${new Date(c.at).toLocaleDateString('de-CH')}`).join('\n') || '(leer)';
+  try{ await navigator.clipboard.writeText(txt); toast('Liste kopiert.'); }
+  catch(e){ const pre=document.createElement('pre'); pre.className='ocr'; pre.textContent=txt; $('saveBox').append(pre); const r=document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Kopieren blockiert. Text ist markiert.'); }
+};
+$('btnVoice').onclick = () => { st.voice=!st.voice; $('btnVoice').setAttribute('aria-pressed', st.voice); $('btnVoice').textContent = st.voice?'Flüstern an':'Flüstern aus'; if(st.voice) speak('Flüstern an'); };
+$('testForm').onsubmit = e => { e.preventDefault(); const v=$('testIn').value.trim(); if(!v){ toast('Gib zuerst einen Text ein.'); return; } render(match(v), v, 'Text-Test'); };
+function toast(t){ $('toast').textContent=t; clearTimeout(toast.t); toast.t=setTimeout(()=>$('toast').textContent='',4000); }
+
+/* ---------- OCR ---------- */
+async function ensureOCR(){
+  if(st.ocrReady) return true;
+  if(!window.Tesseract){ toast('Texterkennung nicht verfügbar.'); return false; }
+  setState('Texterkennung lädt (ca. 7 MB, einmalig) …');
+  try{
+    const lr = await fetch(base + 'ocr/eng-traineddata-gz.wasm');
+    if(!lr.ok) throw new Error('lang ' + lr.status);
+    const langData = new Uint8Array(await lr.arrayBuffer());
+    st.worker = await Tesseract.createWorker([{code:'eng', data: langData}], 1, {
+      workerPath: base + 'ocr/worker.min.js', corePath: base + 'ocr/',
+      workerBlobURL: false, cacheMethod: 'none'
+    });
+    await st.worker.setParameters({ tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
+    st.ocrReady = true; setState('Texterkennung bereit'); return true;
+  } catch(e){ console.error(e); setState('Texterkennung konnte nicht starten'); toast('Texterkennung startet hier nicht. Nutze «Claude fragen» oder «Text testen».'); return false; }
+}
+function frameCanvas(src, w, h){
+  const cw = Math.round(w*.84), ch = Math.round(h*.76), sx = Math.round(w*.08), sy = Math.round(h*.12);
+  const scale = Math.min(1, 1100/Math.max(cw,ch));
+  const c = document.createElement('canvas'); c.width=Math.round(cw*scale); c.height=Math.round(ch*scale);
+  const g = c.getContext('2d', {willReadFrequently:true}); g.filter='grayscale(1) contrast(1.35)';
+  g.drawImage(src, sx, sy, cw, ch, 0, 0, c.width, c.height); return c;
+}
+async function ocrCanvas(c){
+  const r = await st.worker.recognize(c);
+  return (r.data.words||[]).filter(w=>w.confidence>45).map(w=>w.text).join(' ') || r.data.text || '';
+}
+function setState(t){ $('camState').textContent = t; }
+
+/* ---------- live camera ---------- */
+async function startLive(){
+  if(st.live){ stopLive(); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('Live-Kamera fehlt hier. Nimm «Foto».'); return; }
+  try{
+    st.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:1706}},audio:false});
+  }catch(e){ toast('Live-Kamera ist hier gesperrt. Nimm «Foto» – oder öffne die App ausserhalb von claude.ai.'); setState('Live gesperrt · Foto-Modus'); return; }
+  const v = $('video'); v.srcObject = st.stream; v.hidden=false; $('photo').hidden=true; $('camEmpty').hidden=true; await v.play();
+  st.live = true; $('btnLive').textContent='Live stoppen'; $('btnLive').setAttribute('aria-pressed','true');
+  try{ st.wake = await navigator.wakeLock?.request('screen'); }catch(e){}
+  if(!(await ensureOCR())) return;
+  loop();
+}
+function stopLive(){
+  st.live=false; if(st.stream) st.stream.getTracks().forEach(t=>t.stop()); st.stream=null;
+  $('video').hidden=true; $('camEmpty').hidden=false; $('btnLive').textContent='Live starten'; $('btnLive').setAttribute('aria-pressed','false');
+  try{ st.wake && st.wake.release(); }catch(e){} setState('Gestoppt');
+}
+async function loop(){
+  while(st.live){
+    const v=$('video');
+    if(!st.busy && v.videoWidth){
+      st.busy=true; const t0=performance.now();
+      try{ const txt = await ocrCanvas(frameCanvas(v, v.videoWidth, v.videoHeight)); const m = match(txt);
+        const ms = Math.round(performance.now()-t0);
+        setState(`Live · ${ms} ms · ${m.T.length} Wörter gelesen`);
+        if(m.score>=40) render(m, txt, 'Live'); else $('guide').className='guide';
+      }catch(e){ console.error(e); }
+      st.busy=false;
+    }
+    await new Promise(r=>setTimeout(r, 400));
+  }
+}
+
+/* ---------- photo ---------- */
+$('fileIn').onchange = async e => {
+  const f = e.target.files && e.target.files[0]; if(!f) return; e.target.value='';
+  if(st.live) stopLive();
+  const url = URL.createObjectURL(f); const img=$('photo'); img.src=url; img.hidden=false; $('camEmpty').hidden=true;
+  await img.decode().catch(()=>{}); st.lastImage = f;
+  if(!(await ensureOCR())) return;
+  setState('Lese Foto …');
+  try{ const txt = await ocrCanvas(frameCanvas(img, img.naturalWidth, img.naturalHeight)); const m=match(txt); render(m, txt, 'Foto'); setState(`Foto gelesen · ${m.T.length} Wörter`); }
+  catch(err){ console.error(err); setState('Foto konnte nicht gelesen werden'); }
+};
+$('btnLive').onclick = startLive;
+
+/* ---------- ask Claude ---------- */
+async function currentBlob(){
+  const v=$('video'), img=$('photo');
+  if(st.live && v.videoWidth){ const c=document.createElement('canvas'); const s=Math.min(1,1024/Math.max(v.videoWidth,v.videoHeight)); c.width=v.videoWidth*s; c.height=v.videoHeight*s; c.getContext('2d').drawImage(v,0,0,c.width,c.height); return await new Promise(r=>c.toBlob(r,'image/jpeg',.85)); }
+  if(!img.hidden && st.lastImage){ const c=document.createElement('canvas'); const s=Math.min(1,1024/Math.max(img.naturalWidth,img.naturalHeight)); c.width=img.naturalWidth*s; c.height=img.naturalHeight*s; c.getContext('2d').drawImage(img,0,0,c.width,c.height); return await new Promise(r=>c.toBlob(r,'image/jpeg',.85)); }
+  return null;
+}
+$('btnClaude').onclick = async () => {
+  const sample = st.sample; if(!sample){ toast('Claude ist in dieser Ansicht nicht erreichbar.'); return; }
+  const blob = await currentBlob(); if(!blob){ toast('Zuerst Live starten oder ein Foto machen.'); return; }
+  $('btnClaude').textContent='Claude schaut …'; $('btnClaude').disabled=true;
+  const prompt = `Du hilfst einem DJ beim Plattensuchen im Laden. Sein Geschmack: US-Underground-Disco und Boogie (West End, Prelude, P&P, Salsoul, Private Presses), Chicago House 1984–92 von kleinen Labels (Rockin' House, Westbrook, Housetime, Alleviated usw.), souliger Detroit-House (Theo Parrish, Moodymann, Marcellus Pittman), Kuratoren wie Sadar Bahar, Darryn Jones, Mark Grusane. Kein Mainstream-Disco.
+Erkenne die Platte auf dem Bild (Cover oder Label). Antworte nur als JSON:
+{"artist":"","title":"","label":"","catno":"","year":"","original":true|false|null,"fit":0-100,"reason":"ein kurzer deutscher Satz, warum es passt oder nicht","sure":0-100}
+Wenn du die Platte nicht sicher erkennst, setze sure tief und rate nicht.`;
+  try{
+    const res = await sample.json(prompt, {images:[blob], modelTier:'default'});
+    const text = [res.artist,res.title,res.label,res.catno].filter(Boolean).join(' ');
+    const m = match(text);
+    const fit = Math.round(Number(res.fit)||0);
+    if(fit > m.score){ m.score = Math.min(99, fit); }
+    m.hits.unshift({type:'claude', name: (res.sure!=null?`${res.sure}% sicher`:'erkannt'), note: res.reason || '', how:''});
+    if(res.original===false) m.reissue = m.reissue || {name:'Laut Claude kein Original'};
+    render(m, `${text}${res.year?' · '+res.year:''}`, 'Claude');
+  }catch(e){
+    toast(e && e.code==='rate_limited' ? 'Claude ist gerade ausgelastet. Gleich nochmals.' : e && e.code==='not_granted' ? 'Claude-Zugriff wurde abgelehnt.' : 'Claude konnte das Bild nicht prüfen.');
+  }finally{ $('btnClaude').textContent='Claude fragen'; $('btnClaude').disabled=false; }
+};
+
+/* ---------- capabilities ---------- */
+(async () => {
+  if(!window.claude || !claude.use) return;
+  try{ st.sample = await claude.use('sample'); }catch(e){}
+  try{ st.tts = await claude.use('tts'); }catch(e){}
+  if(!st.sample) $('btnClaude').title = 'In dieser Ansicht nicht verfügbar';
+})();
+
+renderLists(); loadKB();
+})();
+</script>
+
+</body></html>
