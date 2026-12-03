@@ -85,7 +85,7 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
     <button class="primary" id="btnLive" type="button">Live starten</button>
     <label class="btn" for="fileIn">Foto<input id="fileIn" type="file" accept="image/*" capture="environment"></label>
     <button id="btnClaude" type="button" title="Bild an Claude schicken: erkennt auch Cover ohne Text">Claude fragen</button>
-    <button id="btnVoice" type="button" aria-pressed="true">Flüstern an</button>
+    <button id="btnVoice" type="button" aria-pressed="true">Ton an</button>
   </div>
   <p class="toast" id="toast" role="status"></p>
 
@@ -106,7 +106,7 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
     </ul>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="star" id="btnSave" type="button">Merken</button>
-      <button class="star" id="btnSay" type="button">Nochmals flüstern</button>
+      <button class="star" id="btnSay" type="button">Signal testen</button>
     </div>
     <pre class="ocr" id="resOcr">ROCKIN' HOUSE RECORDS · FRED BROWN · HOUSE WHOP</pre>
   </section>
@@ -133,7 +133,7 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
     <p class="note">Gemerktes bleibt nur in diesem Browser. Kopier die Liste und gib sie Claude für den Discogs-Abgleich.</p>
   </details>
 
-  <p class="note">Punkte: ab 70 Treffer (grün, wird geflüstert) · 40–69 prüfen (orange) · Reissue-Label erkannt (violett). Wissensbasis vom <span id="kbDate">3.12.2026</span>.</p>
+  <p class="note">Punkte: ab 70 Treffer (grün, zweimal drei kurze Bips) · 40–69 prüfen (orange) · Reissue-Label erkannt (violett, zwei tiefe Bips). Wissensbasis vom <span id="kbDate">3.12.2026</span>.</p>
 </main>
 
 <script src="ocr/tesseract.min.js"></script>
@@ -246,9 +246,28 @@ function whisper(m,h,v){
   const key = h.title + v.label; const now = Date.now();
   if(key===st.lastSpoken && now-st.lastSpokenAt < 25000) return;
   st.lastSpoken = key; st.lastSpokenAt = now;
-  const why = m.hits[0] ? (m.hits[0].note || '') : '';
-  const text = v.label==='Reissue' ? `Reissue. ${h.title}. Original suchen.` : `Treffer, ${m.score}. ${h.title}. ${why}`;
-  speak(text);
+  beep(v.label==='Reissue' ? 'reissue' : 'hit');
+}
+/* radar-warner style: hit = two bursts of three short high beeps; reissue = one burst of two low beeps */
+let actx = null;
+function audioCtx(){ try{ if(!actx){ const C = window.AudioContext || window.webkitAudioContext; if(C) actx = new C(); } if(actx && actx.state==='suspended') actx.resume(); }catch(e){} return actx; }
+document.addEventListener('pointerdown', audioCtx, {once:true});
+function beep(kind){
+  const ctx = audioCtx();
+  const plan = kind==='reissue' ? {f:880, bursts:1, n:2} : {f:1850, bursts:2, n:3};
+  if(navigator.vibrate) try{ navigator.vibrate(kind==='reissue' ? [80,60,80] : [50,40,50,40,50,200,50,40,50,40,50]); }catch(e){}
+  if(!ctx) return;
+  const on=.055, off=.045, gap=.22; let t = ctx.currentTime + .02;
+  for(let b=0;b<plan.bursts;b++){
+    for(let i=0;i<plan.n;i++){
+      const o=ctx.createOscillator(), g=ctx.createGain();
+      o.type='square'; o.frequency.value=plan.f;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.18,t+.004); g.gain.setValueAtTime(.18,t+on-.006); g.gain.linearRampToValueAtTime(0,t+on);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t+on+.01);
+      t += on+off;
+    }
+    t += gap;
+  }
 }
 function speak(text){
   try{ if('speechSynthesis' in window){ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang='de-CH'; u.rate=1.05; u.volume=.8; speechSynthesis.speak(u); return; } }catch(e){}
@@ -275,13 +294,13 @@ function renderLists(){
 $('btnSave').onclick = () => { if(!st.current){ toast('Noch keine Platte erkannt.'); return; }
   if(st.saved.some(x=>x.title===st.current.title)){ toast('Ist schon gemerkt.'); return; }
   st.saved.unshift(st.current); save('pf_saved',st.saved); renderLists(); toast('Gemerkt: '+st.current.title); };
-$('btnSay').onclick = () => { if(st.current) speak(`${st.current.verdict}, ${st.current.score}. ${st.current.title}`); };
+$('btnSay').onclick = () => { beep(st.current && st.current.verdict==='Reissue' ? 'reissue' : 'hit'); };
 $('btnCopy').onclick = async () => {
   const txt = st.saved.map(c=>`${c.title} | ${c.sub} | ${c.score} | ${new Date(c.at).toLocaleDateString('de-CH')}`).join('\n') || '(leer)';
   try{ await navigator.clipboard.writeText(txt); toast('Liste kopiert.'); }
   catch(e){ const pre=document.createElement('pre'); pre.className='ocr'; pre.textContent=txt; $('saveBox').append(pre); const r=document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Kopieren blockiert. Text ist markiert.'); }
 };
-$('btnVoice').onclick = () => { st.voice=!st.voice; $('btnVoice').setAttribute('aria-pressed', st.voice); $('btnVoice').textContent = st.voice?'Flüstern an':'Flüstern aus'; if(st.voice) speak('Flüstern an'); };
+$('btnVoice').onclick = () => { st.voice=!st.voice; $('btnVoice').setAttribute('aria-pressed', st.voice); $('btnVoice').textContent = st.voice?'Ton an':'Ton aus'; if(st.voice) beep('hit'); };
 $('testForm').onsubmit = e => { e.preventDefault(); const v=$('testIn').value.trim(); if(!v){ toast('Gib zuerst einen Text ein.'); return; } render(match(v), v, 'Text-Test'); };
 function toast(t){ $('toast').textContent=t; clearTimeout(toast.t); toast.t=setTimeout(()=>$('toast').textContent='',4000); }
 
